@@ -6,12 +6,34 @@ from datetime import datetime, timedelta, timezone
 from utils.word_filter import contains_blocked_word
 from utils.spam_filter import SpamFilter
 from database.logging_db import log_moderation
+from database.whitelist_db import is_channel_exempt, has_exempt_role, is_user_exempt
 import re
 
 
 def contains_link(text):
     pattern = r"(?:https?://|www\.)[^\s]+|\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+\b"
     return bool(re.search(pattern, text, re.IGNORECASE))
+
+async def is_exempt(message, filter_type):
+    guild_id = message.guild.id
+
+    if await is_user_exempt(
+        guild_id, message.author.id, filter_type
+    ):
+        return True
+
+    if await has_exempt_role(
+        guild_id, message.author.roles, filter_type
+    ):
+        return True
+
+    if await is_channel_exempt(
+        guild_id, message.channel.id, filter_type
+    ):
+        return True
+
+    return False
+
 
 
 class AutoMod(commands.Cog):
@@ -36,20 +58,21 @@ class AutoMod(commands.Cog):
 
 
         if self.spam_filter_enabled:
-            spam_type = self.spam_filter.check_spam(
-                message.guild.id,
-                message.author.id,
-                message.content
-            )
-
-            if spam_type:
-                await message.delete()
-
-                print(
-                    f"Spam detected from {message.author}: {spam_type}"
+            if not await is_exempt(message, "spam"):
+                spam_type = self.spam_filter.check_spam(
+                    message.guild.id,
+                    message.author.id,
+                    message.content
                 )
-
-                return
+    
+                if spam_type:
+                    await message.delete()
+    
+                    print(
+                        f"Spam detected from {message.author}: {spam_type}"
+                    )
+    
+                    return
 
         # Check if the word filter should resume
         if self.word_filter_resume_at is not None:
@@ -66,50 +89,56 @@ class AutoMod(commands.Cog):
         # Check message for blocked words
         if ((contains_blocked_word(message.content) and self.word_filter_enabled)):
 
-            try:
-                # Delete the offending message
-                await message.delete()
-                await log_moderation(
-                                guild_id=message.guild.id,
-                                moderator_id=self.bot.user.id,
-                                user_id=message.author.id,
-                                action="deleted message",
-                                reason="message contained a blocked word and/or link"
-                )
-                # Notify the user
-                await message.channel.send(
-                    f"{message.author.mention}, your message was removed "
-                    "for containing prohibited language.",
-                    delete_after=5
-                )
+            if not await is_exempt(message, "word"):
+                try:
+                    # Delete the offending message
+                    await message.delete()
+                    await log_moderation(
+                        guild_id=message.guild.id,
+                        moderator_id=self.bot.user.id,
+                        user_id=message.author.id,
+                        action="deleted message",
+                        reason="message contained a blocked word"
+                    )
+                    # Notify the user
+                    await message.channel.send(
+                        f"{message.author.mention}, your message was removed "
+                        "for containing prohibited language.",
+                        delete_after=5
+                    )
+                    return
+
+                except discord.Forbidden:
+                    print("AutoMod: Missing permissions.")
+
+                except discord.HTTPException as e:
+                    print(f"AutoMod error: {e}")
                 return
 
-            except discord.Forbidden:
-                print("AutoMod: Missing permissions.")
-
-            except discord.HTTPException as e:
-                print(f"AutoMod error: {e}")
+            
 
         #check message for links
         if (contains_link(message.content) and self.link_filter_enabled):
-            try:
-                await message.delete()
-                await log_moderation(
-                                    guild_id=message.guild.id,
-                                    moderator_id=self.bot.user.id,
-                                    user_id=message.author.id,
-                                    action="deleted message",
-                                    reason="message contained a blocked word and/or link"
-                                )
+            if not await is_exempt(message, "link"):
+                try:
+                    await message.delete()
+                    await log_moderation(
+                        guild_id=message.guild.id,
+                        moderator_id=self.bot.user.id,
+                        user_id=message.author.id,
+                        action="deleted message",
+                        reason="message contained a link"
+                    )
 
-                await message.channel.send(
-                    f"{message.author.mention}, your message was removed for containing a link",
-                    delete_after=5)
+                    await message.channel.send(
+                        f"{message.author.mention}, your message was removed for containing a link",
+                        delete_after=5)
 
-            except discord.Forbidden:
-                print("Automod: Missing permissions.")
-            except discord.HTTPException as e:
-                print(f"Automod error: {e}")
+                except discord.Forbidden:
+                    print("Automod: Missing permissions.")
+                except discord.HTTPException as e:
+                    print(f"Automod error: {e}")
+                return
         
 
     

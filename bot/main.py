@@ -15,6 +15,7 @@ class Client(commands.Bot):
         await init_db_2()
         await self.load_extension("cogs.moderation")
         await self.load_extension("cogs.automod")
+        await self.load_extension("cogs.exemptions")
         # Sync slash commands to the guild
         guild = discord.Object(id=GUILD_ID)
         self.tree.copy_global_to(guild=guild)

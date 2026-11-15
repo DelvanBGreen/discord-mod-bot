@@ -13,8 +13,8 @@ FILTER_CHOICES = [
 ]
 
 
-class Exemptions(commands.cog):
-    exempt = app_commands.group(
+class Exemptions(commands.Cog):
+    exempt = app_commands.Group(
         name = "exempt",
         description="Add Automod"
     )
@@ -232,4 +232,5 @@ class Exemptions(commands.cog):
             ephemeral=True
         )
 
-    
+async def setup(bot: commands.Bot):
+    await bot.add_cog(Exemptions(bot))
