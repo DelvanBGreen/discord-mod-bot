@@ -77,7 +77,7 @@ class Moderation(commands.Cog):
             guild_id= interaction.guild_id,
             user_id=user.id,
             moderator_id=interaction.user.id,
-            action="timeout",
+            action="ban",
             reason=reason)
     
         
@@ -101,6 +101,7 @@ class Moderation(commands.Cog):
 
         except discord.NotFound:
              await interaction.response.send_message('user is not banned', ephemeral=True)
+        
         
 
 
@@ -166,7 +167,7 @@ class Moderation(commands.Cog):
         await log_moderation(
              guild_id= interaction.guild_id,
              moderator_id=interaction.user.id,
-             action="timeout",
+             action="purge",
              reason=f"deleted {amount} messages")
 
     #-----warn---------------------------------
